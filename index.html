@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Train Seat Availability Tracker</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; }
+    .container { max-width: 950px; margin: auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    h2 { margin-top: 0; color: #1a365d; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
+    input, select, button { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+    button { background: #0066cc; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #004c99; }
+    .fetch-btn { background: #198754; padding: 6px 12px; }
+    .fetch-btn:hover { background: #146c43; }
+    .del-btn { background: #dc3545; padding: 6px 10px; margin-left: 5px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 14px; }
+    th { background: #1a365d; color: #fff; }
+    .status-box { font-weight: bold; color: #333; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🚆 Train Seat Availability Tracker</h2>
+    
+    <form id="trainForm">
+      <div class="form-grid">
+        <input type="text" id="trainName" placeholder="Train Name (e.g. Kumbh Exp)" required />
+        <input type="text" id="trainNo" placeholder="Train No (e.g. 12369)" required />
+        <input type="text" id="source" placeholder="Source Code (e.g. HWH)" required />
+        <input type="text" id="destination" placeholder="Dest Code (e.g. HW)" required />
+        <input type="date" id="journeyDate" required />
+        <select id="travelClass">
+          <option value="SL">Sleeper (SL)</option>
+          <option value="3A">Third AC (3A)</option>
+          <option value="2A">Second AC (2A)</option>
+          <option value="1A">First AC (1A)</option>
+          <option value="3E">3AC Economy (3E)</option>
+          <option value="CC">Chair Car (CC)</option>
+        </select>
+      </div>
+      <button type="submit">+ Save Train Journey</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Train</th>
+          <th>Route</th>
+          <th>Date</th>
+          <th>Class</th>
+          <th>Current Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="trainTableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    // यहाँ अपने Backend Server (Render/Railway) का URL डालें
+    const BACKEND_URL = "http://localhost:3000/api/fetch-availability";
+
+    let savedTrains = JSON.parse(localStorage.getItem("savedTrains")) || [];
+
+    const form = document.getElementById("trainForm");
+    const tbody = document.getElementById("trainTableBody");
+
+    function renderTable() {
+      tbody.innerHTML = "";
+      savedTrains.forEach((train, index) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td><strong>${train.trainNo}</strong><br><small>${train.trainName}</small></td>
+          <td>${train.source.toUpperCase()} ➔ ${train.destination.toUpperCase()}</td>
+          <td>${train.journeyDate}</td>
+          <td>${train.travelClass}</td>
+          <td class="status-box" id="status-${index}">${train.lastStatus || "Not Checked"}</td>
+          <td>
+            <button class="fetch-btn" onclick="fetchAvailability(${index})">Fetch Data</button>
+            <button class="del-btn" onclick="deleteTrain(${index})">X</button>
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const newTrain = {
+        trainName: document.getElementById("trainName").value.trim(),
+        trainNo: document.getElementById("trainNo").value.trim(),
+        source: document.getElementById("source").value.trim().toUpperCase(),
+        destination: document.getElementById("destination").value.trim().toUpperCase(),
+        journeyDate: document.getElementById("journeyDate").value,
+        travelClass: document.getElementById("travelClass").value,
+        lastStatus: "Not Checked"
+      };
+      savedTrains.push(newTrain);
+      localStorage.setItem("savedTrains", JSON.stringify(savedTrains));
+      form.reset();
+      renderTable();
+    });
+
+    function deleteTrain(index) {
+      savedTrains.splice(index, 1);
+      localStorage.setItem("savedTrains", JSON.stringify(savedTrains));
+      renderTable();
+    }
+
+    async function fetchAvailability(index) {
+      const train = savedTrains[index];
+      const statusCell = document.getElementById(`status-${index}`);
+      statusCell.innerText = "Fetching... ⏳";
+
+      try {
+        const response = await fetch(BACKEND_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(train)
+        });
+        const data = await response.json();
+
+        if (data.success) {
+          savedTrains[index].lastStatus = data.status;
+          localStorage.setItem("savedTrains", JSON.stringify(savedTrains));
+          statusCell.innerText = data.status;
+        } else {
+          statusCell.innerText = "Error: " + (data.message || "Failed");
+        }
+      } catch (err) {
+        statusCell.innerText = "Backend से कनेक्ट नहीं हो पाया";
+        console.error(err);
+      }
+    }
+
+    renderTable();
+  </script>
+</body>
+</html>
